@@ -27,25 +27,24 @@ import consulo.ui.ex.awt.event.DocumentAdapter;
 import consulo.ui.ex.awt.table.BaseTableView;
 import consulo.ui.ex.awt.table.ListTableModel;
 import consulo.ui.ex.awt.util.TableUtil;
-import consulo.util.lang.function.Condition;
+import consulo.util.collection.ContainerUtil;
 import consulo.util.xml.serializer.JDOMExternalizable;
 
 import javax.swing.*;
-import javax.swing.event.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
 import javax.swing.text.JTextComponent;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
-import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.*;
-import java.util.function.Supplier;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 public abstract class UIPropertyBinding {
   public abstract void loadValues(AbstractProperty.AbstractPropertyContainer container);
@@ -62,7 +61,7 @@ public abstract class UIPropertyBinding {
   public abstract void addAllPropertiesTo(Collection<AbstractProperty> properties);
 
   public static class Composite extends UIPropertyBinding {
-    private final ArrayList<UIPropertyBinding> myBindings = new ArrayList<UIPropertyBinding>();
+    private final List<UIPropertyBinding> myBindings = new ArrayList<>();
 
     public ToggleButtonBinding bindBoolean(JToggleButton toggleButton, AbstractProperty<Boolean> property) {
       ToggleButtonBinding binding = new ToggleButtonBinding(toggleButton, property);
@@ -86,18 +85,21 @@ public abstract class UIPropertyBinding {
       return binding;
     }
 
+    @Override
     public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
       for (final UIPropertyBinding binding : myBindings) {
         binding.loadValues(container);
       }
     }
 
+    @Override
     public void apply(AbstractProperty.AbstractPropertyContainer container) {
       for (final UIPropertyBinding propertyBinding : myBindings) {
         propertyBinding.apply(container);
       }
     }
 
+    @Override
     public void beforeClose(AbstractProperty.AbstractPropertyContainer container) {
       for (final UIPropertyBinding binding : myBindings) {
         binding.beforeClose(container);
@@ -108,10 +110,8 @@ public abstract class UIPropertyBinding {
       myBindings.add(new ComboBoxBinding(comboBox, property));
     }
 
-    public <T extends JDOMExternalizable> TableListBinding<T> bindList(JTable table,
-                                                                       consulo.ui.ex.awt.ColumnInfo[] columns,
-                                                                       ListProperty<T> property) {
-      final TableListBinding<T> binding = new TableListBinding<T>(table, columns, property);
+    public <T extends JDOMExternalizable> TableListBinding<T> bindList(JTable table, ColumnInfo[] columns, ListProperty<T> property) {
+      final TableListBinding<T> binding = new TableListBinding<>(table, columns, property);
       myBindings.add(binding);
       return binding;
     }
@@ -120,18 +120,21 @@ public abstract class UIPropertyBinding {
       myBindings.add(binding);
     }
 
+    @Override
     public void beDisabled() {
       for (final UIPropertyBinding binding : myBindings) {
         binding.beDisabled();
       }
     }
 
+    @Override
     public void beEnabled() {
       for (final UIPropertyBinding binding : myBindings) {
         binding.beEnabled();
       }
     }
 
+    @Override
     public void addAllPropertiesTo(Collection<AbstractProperty> properties) {
       for (final UIPropertyBinding binding : myBindings) {
         binding.addAllPropertiesTo(properties);
@@ -139,17 +142,19 @@ public abstract class UIPropertyBinding {
     }
 
     public <T> OrderListBinding<T> bindList(JList list, ListProperty<T> property) {
-      OrderListBinding<T> binding = new OrderListBinding<T>(list, property);
+      OrderListBinding<T> binding = new OrderListBinding<>(list, property);
       addBinding(binding);
       return binding;
     }
 
     public void bindString(JLabel label, AbstractProperty<String> property) {
-      addBinding(new ComponentBinding<JLabel, AbstractProperty<String>>(label, property) {
+      addBinding(new ComponentBinding<>(label, property) {
+        @Override
         public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
           getComponent().setText(getProperty().get(container));
         }
 
+        @Override
         public void apply(AbstractProperty.AbstractPropertyContainer container) {
         }
       });
@@ -165,14 +170,17 @@ public abstract class UIPropertyBinding {
       myProperty = property;
     }
 
+    @Override
     public void beDisabled() {
       myComponent.setEnabled(false);
     }
 
+    @Override
     public void beEnabled() {
       myComponent.setEnabled(true);
     }
 
+    @Override
     public void addAllPropertiesTo(Collection<AbstractProperty> properties) {
       properties.add(myProperty);
     }
@@ -194,12 +202,14 @@ public abstract class UIPropertyBinding {
       myChangeSupport = ChangeValueSupport.create(toggleButton, ListenerInstaller.TOGGLE_BUTTON, property.getName());
     }
 
+    @Override
     public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
       myChangeSupport.stop();
-      getComponent().setSelected(getProperty().get(container).booleanValue());
+      getComponent().setSelected(getProperty().get(container));
       myChangeSupport.start();
     }
 
+    @Override
     public void apply(AbstractProperty.AbstractPropertyContainer container) {
       getProperty().set(container, getComponent().isSelected());
     }
@@ -208,6 +218,7 @@ public abstract class UIPropertyBinding {
       myChangeSupport.addListener(listener);
     }
 
+    @Override
     public void beforeClose(AbstractProperty.AbstractPropertyContainer container) {
       myChangeSupport.stop();
     }
@@ -215,19 +226,18 @@ public abstract class UIPropertyBinding {
 
   private static abstract class ListenerInstaller<Comp extends JComponent, Listener> {
     public static final ListenerInstaller<JToggleButton, ItemListener> TOGGLE_BUTTON =
-      new ListenerInstaller<JToggleButton, ItemListener>() {
-        public ItemListener create(final PropertyChangeSupport changeSupport, final String propertyName) {
-          return new ItemListener() {
-            public void itemStateChanged(ItemEvent e) {
-              changeSupport.firePropertyChange(propertyName, null, null);
-            }
-          };
+      new ListenerInstaller<>() {
+        @Override
+        public ItemListener create(PropertyChangeSupport changeSupport, String propertyName) {
+          return e -> changeSupport.firePropertyChange(propertyName, null, null);
         }
 
+        @Override
         public void setListener(JToggleButton component, ItemListener listener) {
           component.getModel().addItemListener(listener);
         }
 
+        @Override
         public void removeListener(JToggleButton component, ItemListener listener) {
           component.getModel().removeItemListener(listener);
         }
@@ -240,19 +250,23 @@ public abstract class UIPropertyBinding {
     public abstract void removeListener(Comp component, Listener changeListener);
 
     public final static ListenerInstaller<JTextComponent, DocumentListener> TEXT_LISTENER_INSTALLER =
-      new ListenerInstaller<JTextComponent, DocumentListener>() {
+      new ListenerInstaller<>() {
+        @Override
         public DocumentListener create(final PropertyChangeSupport changeSupport, final String propertyName) {
           return new DocumentAdapter() {
+            @Override
             protected void textChanged(DocumentEvent e) {
               changeSupport.firePropertyChange(propertyName, null, null);
             }
           };
         }
 
+        @Override
         public void setListener(JTextComponent textComponent, DocumentListener documentListener) {
           textComponent.getDocument().addDocumentListener(documentListener);
         }
 
+        @Override
         public void removeListener(JTextComponent textComponent, DocumentListener documentListener) {
           textComponent.getDocument().removeDocumentListener(documentListener);
         }
@@ -310,10 +324,12 @@ public abstract class UIPropertyBinding {
       myChangeSupport = ChangeValueSupport.create(textComponent, ListenerInstaller.TEXT_LISTENER_INSTALLER, property.getName());
     }
 
+    @Override
     public void apply(AbstractProperty.AbstractPropertyContainer container) {
       getProperty().set(container, getComponent().getText());
     }
 
+    @Override
     public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
       myChangeSupport.stop();
       loadValuesImpl(container);
@@ -328,6 +344,7 @@ public abstract class UIPropertyBinding {
       myChangeSupport.addListener(listener);
     }
 
+    @Override
     public void beforeClose(AbstractProperty.AbstractPropertyContainer container) {
       myChangeSupport.stop();
     }
@@ -372,10 +389,12 @@ public abstract class UIPropertyBinding {
       super(textComponent, property);
     }
 
+    @Override
     public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
       getComponent().setText(getProperty().get(container).toString());
     }
 
+    @Override
     public void apply(AbstractProperty.AbstractPropertyContainer container) {
       int value;
       try {
@@ -391,10 +410,10 @@ public abstract class UIPropertyBinding {
   public static class TableListBinding<T> extends ComponentBinding<JTable, ListProperty<T>> {
     private final ListProperty<T> myProperty;
     private final ListTableModel<T> myModel;
-    private final Collection<JComponent> myComponents = new ArrayList<JComponent>();
+    private final Collection<JComponent> myComponents = new ArrayList<>();
     private StorageProperty myColumnWidthProperty;
 
-    public TableListBinding(final JTable table, consulo.ui.ex.awt.ColumnInfo[] columns, ListProperty<T> property) {
+    public TableListBinding(final JTable table, ColumnInfo[] columns, ListProperty<T> property) {
       super(table, property);
       myProperty = property;
       myComponents.add(table);
@@ -402,11 +421,11 @@ public abstract class UIPropertyBinding {
       header.setReorderingAllowed(false);
       header.setResizingAllowed(false);
       TableColumnModel columnModel = table.getColumnModel();
-      myModel = new consulo.ui.ex.awt.table.ListTableModel<T>(columns);
+      myModel = new ListTableModel<>(columns);
       myModel.setSortable(false);
       table.setModel(myModel);
       for (int i = 0; i < columns.length; i++) {
-        consulo.ui.ex.awt.ColumnInfo column = columns[i];
+        ColumnInfo column = columns[i];
         TableColumn tableColumn = columnModel.getColumn(i);
         TableCellEditor editor = column.getEditor(null);
         if (editor != null) {
@@ -420,23 +439,22 @@ public abstract class UIPropertyBinding {
       }
       table.setSurrendersFocusOnKeystroke(true);
       // support for sorting
-      myModel.addTableModelListener(new TableModelListener() {
-        public void tableChanged(final TableModelEvent e) {
-          final JTableHeader header = getComponent().getTableHeader();
-          if (header != null) {
-            header.repaint();
-          }
+      myModel.addTableModelListener(e -> {
+        JTableHeader tableHeader = getComponent().getTableHeader();
+        if (tableHeader != null) {
+          tableHeader.repaint();
         }
       });
     }
 
+    @Override
     public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
       if (myColumnWidthProperty != null) {
         BaseTableView.restoreWidth(myColumnWidthProperty.get(container), getComponent().getColumnModel());
       }
       myModel.setItems(myProperty.getModifiableList(container));
       if (myModel.isSortable()) {
-        final consulo.ui.ex.awt.ColumnInfo[] columnInfos = myModel.getColumnInfos();
+        final ColumnInfo[] columnInfos = myModel.getColumnInfos();
         int sortByColumn = -1;
         for (int idx = 0; idx < columnInfos.length; idx++) {
           ColumnInfo columnInfo = columnInfos[idx];
@@ -449,22 +467,26 @@ public abstract class UIPropertyBinding {
       TableUtil.ensureSelectionExists(getComponent());
     }
 
+    @Override
     public void beDisabled() {
       for (JComponent component : myComponents) {
         component.setEnabled(false);
       }
     }
 
+    @Override
     public void beEnabled() {
       for (JComponent component : myComponents) {
         component.setEnabled(true);
       }
     }
 
+    @Override
     public void apply(AbstractProperty.AbstractPropertyContainer container) {
       myProperty.set(container, myModel.getItems());
     }
 
+    @Override
     public void beforeClose(AbstractProperty.AbstractPropertyContainer container) {
       if (myColumnWidthProperty != null) {
         BaseTableView.storeWidth(myColumnWidthProperty.get(container), getComponent().getColumnModel());
@@ -478,31 +500,29 @@ public abstract class UIPropertyBinding {
 
     public void addAddFacility(JButton addButton, final Supplier<T> factory) {
       myComponents.add(addButton);
-      addButton.addActionListener(new ActionListener() {
-        public void actionPerformed(ActionEvent e) {
-          JTable table = getComponent();
-          if (table.isEditing() && !table.getCellEditor().stopCellEditing()) {
-            return;
-          }
-          T item = factory.get();
-          if (item == null) {
-            return;
-          }
-          ArrayList<T> items = new ArrayList<T>(myModel.getItems());
-          items.add(item);
-          myModel.setItems(items);
-          int newIndex = myModel.indexOf(item);
-          ListSelectionModel selectionModel = table.getSelectionModel();
-          selectionModel.clearSelection();
-          selectionModel.setSelectionInterval(newIndex, newIndex);
-          ColumnInfo[] columns = myModel.getColumnInfos();
-          for (int i = 0; i < columns.length; i++) {
-            consulo.ui.ex.awt.ColumnInfo column = columns[i];
-            if (column.isCellEditable(item)) {
-              table.requestFocusInWindow();
-              table.editCellAt(newIndex, i);
-              break;
-            }
+      addButton.addActionListener(e -> {
+        JTable table = getComponent();
+        if (table.isEditing() && !table.getCellEditor().stopCellEditing()) {
+          return;
+        }
+        T item = factory.get();
+        if (item == null) {
+          return;
+        }
+        List<T> items = new ArrayList<>(myModel.getItems());
+        items.add(item);
+        myModel.setItems(items);
+        int newIndex = myModel.indexOf(item);
+        ListSelectionModel selectionModel = table.getSelectionModel();
+        selectionModel.clearSelection();
+        selectionModel.setSelectionInterval(newIndex, newIndex);
+        ColumnInfo[] columns = myModel.getColumnInfos();
+        for (int i = 0; i < columns.length; i++) {
+          ColumnInfo column = columns[i];
+          if (column.isCellEditable(item)) {
+            table.requestFocusInWindow();
+            table.editCellAt(newIndex, i);
+            break;
           }
         }
       });
@@ -512,28 +532,20 @@ public abstract class UIPropertyBinding {
       myModel.setSortable(isSortable);
     }
 
-    public void addRemoveFacility(final JButton button, final Condition<T> removable) {
+    public void addRemoveFacility(JButton button, Predicate<T> removable) {
       myComponents.add(button);
-      button.addActionListener(new ActionListener() {
-        public void actionPerformed(ActionEvent e) {
-          TableUtil.removeSelectedItems(getComponent());
-        }
-      });
-      getComponent().getSelectionModel().addListSelectionListener(new ListSelectionListener() {
-        public void valueChanged(ListSelectionEvent e) {
-          updateRemoveButton(button, removable);
-        }
-      });
+      button.addActionListener(e -> TableUtil.removeSelectedItems(getComponent()));
+      getComponent().getSelectionModel().addListSelectionListener(e -> updateRemoveButton(button, removable));
     }
 
-    public void updateRemoveButton(JButton button, Condition<T> removable) {
+    public void updateRemoveButton(JButton button, Predicate<T> removable) {
       final JTable table = getComponent();
       final ListSelectionModel selectionModel = table.getSelectionModel();
       boolean enable = false;
       if (!selectionModel.isSelectionEmpty()) {
         enable = true;
         for (int i : table.getSelectedRows()) {
-          if (!removable.value(myModel.getItems().get(i))) {
+          if (!removable.test(myModel.getItems().get(i))) {
             enable = false;
             break;
           }
@@ -544,7 +556,7 @@ public abstract class UIPropertyBinding {
   }
 
   private static abstract class BaseListBinding<Item> extends UIPropertyBinding {
-    private final ArrayList<JComponent> myComponents = new ArrayList<JComponent>();
+    private final List<JComponent> myComponents = new ArrayList<>();
     private final JList myList;
     private final ListProperty<Item> myProperty;
 
@@ -554,12 +566,14 @@ public abstract class UIPropertyBinding {
       myComponents.add(myList);
     }
 
+    @Override
     public void beDisabled() {
       for (final JComponent component : myComponents) {
         component.setEnabled(false);
       }
     }
 
+    @Override
     public void beEnabled() {
       for (final JComponent component : myComponents) {
         component.setEnabled(true);
@@ -570,15 +584,18 @@ public abstract class UIPropertyBinding {
       myComponents.add(component);
     }
 
+    @Override
+    @SuppressWarnings("unchecked")
     public void apply(AbstractProperty.AbstractPropertyContainer container) {
       ListModel model = myList.getModel();
-      ArrayList<Item> list = new ArrayList<Item>();
+      List<Item> list = new ArrayList<>();
       for (int i = 0; i < model.getSize(); i++) {
         list.add((Item)model.getElementAt(i));
       }
       myProperty.set(container, list);
     }
 
+    @Override
     public void addAllPropertiesTo(Collection<AbstractProperty> properties) {
       properties.add(myProperty);
     }
@@ -595,15 +612,16 @@ public abstract class UIPropertyBinding {
   public static class SortedListBinding<T extends JDOMExternalizable> extends BaseListBinding<T> {
     public SortedListBinding(JList list, ListProperty<T> property, Comparator<T> comparator) {
       super(property, list);
-      list.setModel(new consulo.ui.ex.awt.SortedListModel<T>(comparator));
+      list.setModel(new SortedListModel<>(comparator));
     }
 
+    @Override
     public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
       getModel().setAll(getProperty().get(container));
       ScrollingUtil.ensureSelectionExists(getList());
     }
 
-    private consulo.ui.ex.awt.SortedListModel<T> getModel() {
+    private SortedListModel<T> getModel() {
       return ((SortedListModel<T>)getList().getModel());
     }
   }
@@ -614,6 +632,7 @@ public abstract class UIPropertyBinding {
       list.setModel(new DefaultListModel());
     }
 
+    @Override
     public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
       DefaultListModel model = getModel();
       model.clear();
@@ -630,20 +649,16 @@ public abstract class UIPropertyBinding {
     }
 
     public void addAddManyFacility(JButton button, final Supplier<CompletableFuture<List<T>>> factory) {
-      button.addActionListener(new ActionListener() {
-        public void actionPerformed(ActionEvent e) {
-          factory.get().whenComplete((items, error) -> {
-            getList().requestFocusInWindow();
-            if (items == null || items.size() == 0) {
-              return;
-            }
-            for (final T item : items) {
-              getModel().addElement(item);
-              ScrollingUtil.selectItem(getList(), item);
-            }
-          });
+      button.addActionListener(e -> factory.get().whenComplete((items, error) -> {
+        getList().requestFocusInWindow();
+        if (ContainerUtil.isEmpty(items)) {
+          return;
         }
-      });
+        for (T item : items) {
+          getModel().addElement(item);
+          ScrollingUtil.selectItem(getList(), item);
+        }
+      }));
       addComponent(button);
     }
   }
@@ -653,10 +668,12 @@ public abstract class UIPropertyBinding {
       super(comboBox, property);
     }
 
+    @Override
     public void loadValues(AbstractProperty.AbstractPropertyContainer container) {
       getComponent().getModel().setSelectedItem(getProperty().get(container));
     }
 
+    @Override
     public void apply(AbstractProperty.AbstractPropertyContainer container) {
       getProperty().set(container, (String)getComponent().getSelectedItem());
     }
