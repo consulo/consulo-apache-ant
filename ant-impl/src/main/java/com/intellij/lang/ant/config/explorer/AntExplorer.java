@@ -473,7 +473,7 @@ public class AntExplorer extends SimpleToolWindowPanel implements UiDataProvider
         if (node != null) {
           if (node.getUserObject() instanceof AntTargetNodeDescriptor targetNodeDescriptor) {
             final Navigatable navigatable = targetNodeDescriptor.getTarget().getOpenFileDescriptor();
-            if (navigatable != null && navigatable.canNavigate()) {
+            if (navigatable != null && navigatable.calcNavigateOptions().canNavigate()) {
               return navigatable;
             }
           }

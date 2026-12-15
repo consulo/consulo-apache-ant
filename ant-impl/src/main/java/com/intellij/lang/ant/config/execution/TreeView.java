@@ -110,7 +110,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     myTree.addKeyListener(new KeyAdapter() {
       public void keyPressed(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-          OpenSourceUtil.openSourcesFrom(DataManager.getInstance().getDataContext(myTree), false);
+          OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(myTree), false);
         }
       }
     });
