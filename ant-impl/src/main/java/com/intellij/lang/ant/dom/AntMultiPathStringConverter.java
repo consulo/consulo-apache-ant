@@ -16,26 +16,28 @@
 package com.intellij.lang.ant.dom;
 
 import consulo.apache.ant.util.PathTokenizer;
-import consulo.application.util.function.Computable;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import consulo.util.collection.ContainerUtil;
-import consulo.xml.dom.*;
-import org.jetbrains.annotations.NonNls;
-
+import consulo.xml.dom.ConvertContext;
+import consulo.xml.dom.Converter;
+import consulo.xml.dom.CustomReferenceConverter;
+import consulo.xml.dom.GenericAttributeValue;
+import consulo.xml.dom.GenericDomValue;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * @author Eugene Zhuravlev
- * Date: May 25, 2010
+ * @since 2010-05-25
  */
 public class AntMultiPathStringConverter extends Converter<List<File>> implements CustomReferenceConverter<List<File>> {
-
-  public List<File> fromString(@Nullable @NonNls String s, ConvertContext context) {
+  @Override
+  public List<File> fromString(@Nullable String s, ConvertContext context) {
     final GenericAttributeValue attribValue = context.getInvocationElement().getParentOfType(GenericAttributeValue.class, false);
     if (attribValue == null) {
       return null;
@@ -44,27 +46,18 @@ public class AntMultiPathStringConverter extends Converter<List<File>> implement
     if (path == null) {
       return null;
     }
-    final List<File> result = new ArrayList<File>();
-    Computable<String> basedirComputable = null;
+    final List<File> result = new ArrayList<>();
     final PathTokenizer pathTokenizer = new PathTokenizer(path);
+    String baseDir = null;
+    boolean baseDirComputed = false;
     while (pathTokenizer.hasMoreTokens()) {
       File file = new File(pathTokenizer.nextToken());
       if (!file.isAbsolute()) {
-        if (basedirComputable == null) {
-          basedirComputable = new Computable<String>() {
-            final String myBaseDir;
-
-            {
-              final AntDomProject antProject = getEffectiveAntProject(attribValue);
-              myBaseDir = antProject != null ? antProject.getProjectBasedirPath() : null;
-            }
-
-            public String compute() {
-              return myBaseDir;
-            }
-          };
+        if (!baseDirComputed) {
+          AntDomProject antProject = getEffectiveAntProject(attribValue);
+          baseDir = antProject != null ? antProject.getProjectBasedirPath() : null;
+          baseDirComputed = true;
         }
-        final String baseDir = basedirComputable.compute();
         if (baseDir == null) {
           continue;
         }
@@ -83,6 +76,7 @@ public class AntMultiPathStringConverter extends Converter<List<File>> implement
     return project;
   }
 
+  @Override
   public String toString(@Nullable List<File> files, ConvertContext context) {
     final GenericAttributeValue attribValue = context.getInvocationElement().getParentOfType(GenericAttributeValue.class, false);
     if (attribValue == null) {
@@ -92,17 +86,18 @@ public class AntMultiPathStringConverter extends Converter<List<File>> implement
   }
 
   @Nonnull
-  public consulo.language.psi.PsiReference[] createReferences(GenericDomValue<List<File>> genericDomValue,
-                                                              PsiElement element,
-                                                              ConvertContext context) {
+  @Override
+  public PsiReference[] createReferences(GenericDomValue<List<File>> genericDomValue,
+                                         PsiElement element,
+                                         ConvertContext context) {
     final GenericAttributeValue attributeValue = (GenericAttributeValue)genericDomValue;
 
     final String cpString = genericDomValue.getRawText();
     if (cpString == null || cpString.length() == 0) {
-      return consulo.language.psi.PsiReference.EMPTY_ARRAY;
+      return PsiReference.EMPTY_ARRAY;
     }
 
-    final List<consulo.language.psi.PsiReference> result = new ArrayList<consulo.language.psi.PsiReference>();
+    final List<PsiReference> result = new ArrayList<>();
     final PathTokenizer pathTokenizer = new PathTokenizer(cpString);
     int searchFromIndex = 0;
     while (pathTokenizer.hasMoreTokens()) {
