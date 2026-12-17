@@ -15,14 +15,13 @@
  */
 package com.intellij.lang.ant.config.execution;
 
-import com.intellij.lang.ant.AntBundle;
 import com.intellij.lang.ant.config.AntBuildFile;
 import com.intellij.lang.ant.config.AntBuildModelBase;
 import com.intellij.lang.ant.config.AntBuildTargetBase;
 import com.intellij.lang.ant.config.AntConfigurationBase;
 import com.intellij.lang.ant.config.impl.BuildTask;
-import consulo.application.ApplicationManager;
-import consulo.application.util.function.Computable;
+import consulo.apache.ant.impl.localize.ApacheAntImplLocalize;
+import consulo.application.ReadAction;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.dataContext.DataProvider;
@@ -43,10 +42,8 @@ import consulo.ui.ex.awt.PopupHandler;
 import consulo.ui.ex.awt.tree.Tree;
 import consulo.ui.ex.awt.tree.TreeUtil;
 import consulo.util.dataholder.Key;
-import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jetbrains.annotations.NonNls;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -56,15 +53,14 @@ import java.awt.*;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
-import java.util.ArrayList;
-import java.util.Enumeration;
-import java.util.StringTokenizer;
+import java.util.*;
+import java.util.List;
 
 public final class TreeView implements AntOutputView, OccurenceNavigator {
   private Tree myTree;
   private DefaultTreeModel myTreeModel;
   private TreePath myParentPath = null;
-  private final ArrayList<MessageNode> myMessageItems = new ArrayList<MessageNode>();
+  private final List<MessageNode> myMessageItems = new ArrayList<>();
   private final JPanel myPanel;
   private boolean myActionsEnabled = true;
   private String myCurrentTaskName;
@@ -73,20 +69,20 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
   private final AntBuildFile myBuildFile;
   private DefaultMutableTreeNode myStatusNode;
   private final AutoScrollToSourceHandler myAutoScrollToSourceHandler;
-  private OccurenceNavigatorSupport myOccurenceNavigatorSupport;
-  @NonNls
+  private OccurenceNavigatorSupport myOccurrenceNavigatorSupport;
   public static final String ROOT_TREE_USER_OBJECT = "root";
-  @NonNls
   public static final String JUNIT_TASK_NAME = "junit";
 
   public TreeView(final Project project, final AntBuildFile buildFile) {
     myProject = project;
     myBuildFile = buildFile;
     myAutoScrollToSourceHandler = new AutoScrollToSourceHandler() {
+      @Override
       protected boolean isAutoScrollMode() {
         return AntConfigurationBase.getInstance(myProject).isAutoScrollToSource();
       }
 
+      @Override
       protected void setAutoScrollMode(boolean state) {
         AntConfigurationBase.getInstance(myProject).setAutoScrollToSource(state);
       }
@@ -94,6 +90,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     myPanel = createPanel();
   }
 
+  @Override
   public JComponent getComponent() {
     return myPanel;
   }
@@ -108,6 +105,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     myTree.setLargeModel(true);
 
     myTree.addKeyListener(new KeyAdapter() {
+      @Override
       public void keyPressed(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.VK_ENTER) {
           OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(myTree), false);
@@ -116,6 +114,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     });
 
     myTree.addMouseListener(new PopupHandler() {
+      @Override
       public void invokePopup(Component comp, int x, int y) {
         popupInvoked(comp, x, y);
       }
@@ -125,12 +124,12 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
 
     myAutoScrollToSourceHandler.install(myTree);
 
-    myOccurenceNavigatorSupport = new OccurenceNavigatorSupport(myTree) {
+    myOccurrenceNavigatorSupport = new OccurenceNavigatorSupport(myTree) {
+      @Override
       protected Navigatable createDescriptorForNode(DefaultMutableTreeNode node) {
-        if (!(node instanceof MessageNode)) {
+        if (!(node instanceof MessageNode messageNode)) {
           return null;
         }
-        MessageNode messageNode = (MessageNode)node;
         OldAntBuildMessageView.MessageType type = messageNode.getType();
 
         if (type != OldAntBuildMessageView.MessageType.MESSAGE && type != OldAntBuildMessageView.MessageType.ERROR) {
@@ -145,13 +144,15 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
       }
 
       @Nullable
+      @Override
       public String getNextOccurenceActionName() {
-        return AntBundle.message("ant.execution.next.error.warning.action.name");
+        return ApacheAntImplLocalize.antExecutionNextErrorWarningActionName().get();
       }
 
       @Nullable
+      @Override
       public String getPreviousOccurenceActionName() {
-        return AntBundle.message("ant.execution.previous.error.warning.action.name");
+        return ApacheAntImplLocalize.antExecutionPreviousErrorWarningActionName().get();
       }
     };
 
@@ -175,6 +176,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     }
   }
 
+  @Override
   public Object addMessage(AntMessage message) {
     MessageNode messageNode = createMessageNode(message);
 
@@ -230,17 +232,16 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     }
   }
 
+  @Override
   public void addJavacMessage(AntMessage message, String url) {
     final StringBuilder builder = new StringBuilder();
     final VirtualFile file = message.getFile();
     if (message.getLine() > 0) {
       if (file != null) {
-        ApplicationManager.getApplication().runReadAction(new Runnable() {
-          public void run() {
-            String presentableUrl = file.getPresentableUrl();
-            builder.append(presentableUrl);
-            builder.append(' ');
-          }
+        ReadAction.run(() -> {
+          String presentableUrl = file.getPresentableUrl();
+          builder.append(presentableUrl);
+          builder.append(' ');
         });
       }
       else if (url != null) {
@@ -267,6 +268,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     handleExpansion();
   }
 
+  @Override
   public void addException(AntMessage exception, boolean showFullTrace) {
     MessageNode exceptionRootNode = null;
 
@@ -335,13 +337,16 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     myTree.setModel(myTreeModel);
   }
 
+  @Override
   public void startBuild(AntMessage message) {
   }
 
+  @Override
   public void buildFailed(AntMessage message) {
     addMessage(message);
   }
 
+  @Override
   public void startTarget(AntMessage message) {
     collapseTargets();
     MessageNode targetNode = (MessageNode)addMessage(message);
@@ -356,6 +361,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     }
   }
 
+  @Override
   public void startTask(AntMessage message) {
     myCurrentTaskName = message.getText();
     MessageNode taskNode = (MessageNode)addMessage(message);
@@ -382,6 +388,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
   }
 
   @Nullable
+  @Override
   public Object getData(Key<?> dataId) {
     if (PlatformDataKeys.NAVIGATABLE == dataId) {
       MessageNode item = getSelectedItem();
@@ -418,22 +425,17 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     final String[] text = node.getText();
     if (text == null || text.length == 0) return null;
     final String taskName = text[0];
-    final TreeNode parentNode = node.getParent();
-    if (!(parentNode instanceof MessageNode)) return null;
-    final MessageNode messageNode = (MessageNode)parentNode;
+    if (!(node.getParent() instanceof MessageNode messageNode)) return null;
     if (messageNode.getType() != OldAntBuildMessageView.MessageType.TARGET) return null;
     final BuildTask task = ((AntBuildModelBase)myBuildFile.getModel()).findTask(messageNode.getText()[0], taskName);
     return (task == null) ? null : task.getOpenFileDescriptor();
   }
 
-  private static boolean isValid(final VirtualFile file) {
-    return file != null && ApplicationManager.getApplication().runReadAction(new Computable<Boolean>() {
-      public Boolean compute() {
-        return file.isValid();
-      }
-    }).booleanValue();
+  private static boolean isValid(VirtualFile file) {
+    return file != null && ReadAction.compute(file::isValid);
   }
 
+  @Override
   public void finishBuild(String messageText) {
     collapseTargets();
     DefaultMutableTreeNode root = (DefaultMutableTreeNode)myTreeModel.getRoot();
@@ -447,6 +449,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     }
   }
 
+  @Override
   public void finishTarget() {
     final TreePath parentPath = myParentPath.getParentPath();
     if (parentPath != null) {
@@ -454,6 +457,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     }
   }
 
+  @Override
   public void finishTask() {
     myCurrentTaskName = null;
     final TreePath parentPath = myParentPath.getParentPath();
@@ -465,11 +469,8 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
   @Nullable
   private static TreePath getFirstErrorPath(TreePath treePath) {
     TreeNode treeNode = (TreeNode)treePath.getLastPathComponent();
-    if (treeNode instanceof MessageNode) {
-      OldAntBuildMessageView.MessageType type = ((MessageNode)treeNode).getType();
-      if (type == OldAntBuildMessageView.MessageType.ERROR) {
-        return treePath;
-      }
+    if (treeNode instanceof MessageNode messageNode && messageNode.getType() == OldAntBuildMessageView.MessageType.ERROR) {
+      return treePath;
     }
 
     if (treeNode.getChildCount() == 0) {
@@ -510,8 +511,7 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
 
     Object[] paths = path.getPath();
     for (Object o : paths) {
-      if (o instanceof MessageNode) {
-        MessageNode messageNode = (MessageNode)o;
+      if (o instanceof MessageNode messageNode) {
         OldAntBuildMessageView.MessageType type = messageNode.getType();
         if (type == OldAntBuildMessageView.MessageType.TARGET) {
           selection.mySelectedTarget = messageNode.getText()[0];
@@ -530,21 +530,17 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
 
     DefaultMutableTreeNode root = (DefaultMutableTreeNode)myTreeModel.getRoot();
     for (int i = 0; i < root.getChildCount(); i++) {
-      TreeNode node = root.getChildAt(i);
-      if (node instanceof MessageNode) {
-        MessageNode messageNode = (MessageNode)node;
+      if (root.getChildAt(i) instanceof MessageNode messageNode) {
         String[] text = messageNode.getText();
         if (text.length == 0) continue;
-        if (Comparing.equal(treeSelection.mySelectedTarget, text[0])) {
+        if (Objects.equals(treeSelection.mySelectedTarget, text[0])) {
           TreePath pathToSelect = new TreePath(messageNode.getPath());
           for (Enumeration enumeration = messageNode.children(); enumeration.hasMoreElements(); ) {
-            Object o = enumeration.nextElement();
-            if (o instanceof MessageNode) {
-              messageNode = (MessageNode)o;
-              if (Comparing.equal(treeSelection.mySelectedTask, text[0])) {
-                pathToSelect = new TreePath(messageNode.getPath());
-                break;
-              }
+            if (enumeration.nextElement() instanceof MessageNode childMessageNode
+              && childMessageNode.getText().length > 0
+              && Objects.equals(treeSelection.mySelectedTask, childMessageNode.getText()[0])) {
+              pathToSelect = new TreePath(childMessageNode.getPath());
+              break;
             }
           }
           TreeUtil.selectPath(myTree, pathToSelect);
@@ -561,28 +557,34 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
     return myAutoScrollToSourceHandler.createToggleAction();
   }
 
+  @Override
   public String getNextOccurenceActionName() {
-    return myOccurenceNavigatorSupport.getNextOccurenceActionName();
+    return myOccurrenceNavigatorSupport.getNextOccurenceActionName();
   }
 
+  @Override
   public String getPreviousOccurenceActionName() {
-    return myOccurenceNavigatorSupport.getPreviousOccurenceActionName();
+    return myOccurrenceNavigatorSupport.getPreviousOccurenceActionName();
   }
 
-  public OccurenceNavigator.OccurenceInfo goNextOccurence() {
-    return myOccurenceNavigatorSupport.goNextOccurence();
+  @Override
+  public OccurenceInfo goNextOccurence() {
+    return myOccurrenceNavigatorSupport.goNextOccurence();
   }
 
-  public OccurenceNavigator.OccurenceInfo goPreviousOccurence() {
-    return myOccurenceNavigatorSupport.goPreviousOccurence();
+  @Override
+  public OccurenceInfo goPreviousOccurence() {
+    return myOccurrenceNavigatorSupport.goPreviousOccurence();
   }
 
+  @Override
   public boolean hasNextOccurence() {
-    return myOccurenceNavigatorSupport.hasNextOccurence();
+    return myOccurrenceNavigatorSupport.hasNextOccurence();
   }
 
+  @Override
   public boolean hasPreviousOccurence() {
-    return myOccurenceNavigatorSupport.hasPreviousOccurence();
+    return myOccurrenceNavigatorSupport.hasPreviousOccurence();
   }
 
   private class MyTree extends Tree implements DataProvider {
@@ -590,33 +592,38 @@ public final class TreeView implements AntOutputView, OccurenceNavigator {
       super(myTreeModel);
     }
 
+    @Override
     public void setRowHeight(int i) {
       super.setRowHeight(0);
       // this is needed in order to make UI calculate the height for each particular row
     }
 
+    @Override
     public void updateUI() {
       super.updateUI();
       TreeUtil.installActions(this);
     }
 
+    @Override
     public Object getData(Key<?> dataId) {
-      if (PlatformDataKeys.COPY_PROVIDER == dataId) {
+      if (CopyProvider.KEY == dataId) {
         return new CopyProvider() {
+          @Override
           public boolean isCopyEnabled(@Nonnull DataContext dataContext) {
             return getSelectionPath() != null;
           }
 
+          @Override
           public boolean isCopyVisible(@Nonnull DataContext dataContext) {
             return true;
           }
 
+          @Override
           public void performCopy(@Nonnull DataContext dataContext) {
             TreePath selection = getSelectionPath();
             Object value = selection.getLastPathComponent();
             String text;
-            if (value instanceof MessageNode) {
-              MessageNode messageNode = ((MessageNode)value);
+            if (value instanceof MessageNode messageNode) {
               String[] lines = messageNode.getText();
               text = "";
               for (String line : lines) {

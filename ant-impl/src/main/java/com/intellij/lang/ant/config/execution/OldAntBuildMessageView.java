@@ -15,7 +15,6 @@
  */
 package com.intellij.lang.ant.config.execution;
 
-import com.intellij.lang.ant.AntBundle;
 import com.intellij.lang.ant.config.AntBuildFileBase;
 import com.intellij.lang.ant.config.AntBuildListener;
 import com.intellij.lang.ant.config.actions.ChangeViewAction;
@@ -26,25 +25,28 @@ import com.intellij.lang.ant.config.impl.AntBuildFileImpl;
 import com.intellij.lang.ant.segments.OutputPacketProcessor;
 import consulo.annotation.DeprecationInfo;
 import consulo.apache.ant.execution.OutputWatcher;
-import consulo.application.ApplicationManager;
+import consulo.apache.ant.impl.localize.ApacheAntImplLocalize;
+import consulo.application.ReadAction;
 import consulo.application.util.DateFormatUtil;
-import consulo.application.util.function.Computable;
 import consulo.dataContext.DataProvider;
-import consulo.execution.test.Printable;
-import consulo.execution.test.Printer;
 import consulo.language.editor.PlatformDataKeys;
 import consulo.language.editor.wolfAnalyzer.WolfTheProblemSolver;
-import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.project.event.ProjectManagerListener;
 import consulo.project.ui.action.NextOccurenceToolbarAction;
 import consulo.project.ui.action.PreviousOccurenceToolbarAction;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.OccurenceNavigator;
 import consulo.ui.ex.TreeExpander;
-import consulo.ui.ex.action.*;
+import consulo.ui.ex.action.ActionManager;
+import consulo.ui.ex.action.ActionPlaces;
+import consulo.ui.ex.action.ActionToolbar;
+import consulo.ui.ex.action.CommonActionsManager;
+import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.ex.awt.IdeFocusTraversalPolicy;
 import consulo.ui.ex.awt.Messages;
+import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awt.util.Alarm;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentManager;
@@ -57,19 +59,17 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileManager;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
-import org.jetbrains.annotations.NonNls;
 
 import javax.swing.*;
 import java.awt.*;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 @Deprecated
 @DeprecationInfo("Not used anymore - replaced by new build view")
 public final class OldAntBuildMessageView extends JPanel implements DataProvider, OccurenceNavigator {
-  private static final Logger LOG = Logger.getInstance("#com.intellij.ant.execution.AntBuildMessageView");
-
   public enum MessageType {
     BUILD,
     TARGET,
@@ -79,7 +79,6 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
   }
 
   private static final Key<OldAntBuildMessageView> KEY = Key.create("BuildMessageView.KEY");
-  private static final String BUILD_CONTENT_NAME = AntBundle.message("ant.build.tab.content.title");
 
   public static final int PRIORITY_ERR = 0;
   public static final int PRIORITY_WARN = 1;
@@ -125,23 +124,26 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
   private ActionToolbar myLeftToolbar;
   private ActionToolbar myRightToolbar;
   private final TreeExpander myTreeExpander = new TreeExpander() {
+    @Override
     public boolean canCollapse() {
       return isTreeView();
     }
 
+    @Override
     public boolean canExpand() {
       return isTreeView();
     }
 
+    @Override
     public void collapseAll() {
       OldAntBuildMessageView.this.collapseAll();
     }
 
+    @Override
     public void expandAll() {
       OldAntBuildMessageView.this.expandAll();
     }
   };
-  @NonNls
   public static final String FILE_PREFIX = "file:";
 
   private OldAntBuildMessageView(Project project, AntBuildFileBase buildFile, String[] targets) {
@@ -194,6 +196,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
     myTreeView.setActionsEnabled(false);
 
     new OutputFlusher() {
+      @Override
       public void doFlush() {
         final int processedCount = myCommandsProcessedCount;
         for (int i = 0; i < processedCount; i++) {
@@ -235,6 +238,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
     myIsAborted = false;
   }
 
+  @RequiredUIAccess
   public void stopProcess() {
     if (myParsingThread != null) {
       myParsingThread.stopProcess();
@@ -399,12 +403,10 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
           int line = Integer.parseInt(lineNumberStr);
 
           final File file = new File(fileName);
-          final VirtualFile result = ApplicationManager.getApplication().runReadAction(new Computable<VirtualFile>() {
-            public VirtualFile compute() {
-              String url =
-                VirtualFileManager.constructUrl(LocalFileSystem.PROTOCOL, file.getAbsolutePath().replace(File.separatorChar, '/'));
-              return VirtualFileManager.getInstance().findFileByUrl(url);
-            }
+          final VirtualFile result = ReadAction.compute(() -> {
+            String url =
+              VirtualFileManager.constructUrl(LocalFileSystem.PROTOCOL, file.getAbsolutePath().replace(File.separatorChar, '/'));
+            return VirtualFileManager.getInstance().findFileByUrl(url);
           });
 
           // convert separators
@@ -471,6 +473,8 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       ProjectManager.getInstance().addProjectManagerListener(myProject, this);
     }
 
+    @Override
+    @RequiredUIAccess
     public void contentRemoved(ContentManagerEvent event) {
       if (event.getContent() == myContent) {
         myContentManager.removeContentManagerListener(this);
@@ -486,6 +490,8 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       }
     }
 
+    @Override
+    @RequiredUIAccess
     public void contentRemoveQuery(ContentManagerEvent event) {
       if (event.getContent() == myContent) {
         boolean canClose = closeQuery();
@@ -495,18 +501,22 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       }
     }
 
+    @Override
     public void projectOpened(Project project) {
     }
 
+    @Override
     public void projectClosed(Project project) {
       if (myContent != null) {
         myContentManager.removeContent(myContent, true);
       }
     }
 
+    @Override
     public void projectClosing(Project project) {
     }
 
+    @RequiredUIAccess
     public boolean canCloseProject(Project project) {
       return closeQuery();
     }
@@ -514,6 +524,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
     /**
      * @return true if content can be closed
      */
+    @RequiredUIAccess
     private boolean closeQuery() {
       if (myContent == null) {
         return true;
@@ -527,8 +538,11 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
 
       if (myCloseAllowed) return true;
 
-      int result = Messages.showYesNoCancelDialog(AntBundle.message("ant.process.is.active.terminate.confirmation.text"),
-                                                  AntBundle.message("close.ant.build.messages.dialog.title"), Messages.getQuestionIcon());
+      int result = Messages.showYesNoCancelDialog(
+        ApacheAntImplLocalize.antProcessIsActiveTerminateConfirmationText().get(),
+        ApacheAntImplLocalize.closeAntBuildMessagesDialogTitle().get(),
+        UIUtil.getQuestionIcon()
+      );
       if (result == 0) { // yes
         messageView.stopProcess();
         myCloseAllowed = true;
@@ -568,6 +582,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       myMessage = new AntMessage(MessageType.BUILD, 0, buildName, null, 0, 0);
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.startBuild(myMessage);
     }
@@ -578,9 +593,10 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
 
     BuildFailedCommand(String buildName) {
       super(0);
-      myMessage = new AntMessage(MessageType.ERROR, 0, AntBundle.message("cannot.start.build.name.error.message", buildName), null, 0, 0);
+      myMessage = new AntMessage(MessageType.ERROR, 0, ApacheAntImplLocalize.cannotStartBuildNameErrorMessage(buildName).get(), null, 0, 0);
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.buildFailed(myMessage);
     }
@@ -594,6 +610,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       myFinishStatusText = finishStatusText;
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.finishBuild(myFinishStatusText);
     }
@@ -607,6 +624,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       myMessage = new AntMessage(MessageType.TARGET, 0, targetName, null, 0, 0);
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.startTarget(myMessage);
     }
@@ -617,11 +635,11 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       super(0);
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.finishTarget();
     }
   }
-
 
   private static final class StartTaskCommand extends LogCommand {
     private final AntMessage myMessage;
@@ -631,6 +649,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       myMessage = new AntMessage(MessageType.TASK, 0, taskName, null, 0, 0);
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.startTask(myMessage);
     }
@@ -641,6 +660,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       super(0);
     }
 
+    @Override
     public void execute(AntOutputView outputView) {
       outputView.finishTask();
     }
@@ -654,6 +674,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       myAntMessage = antMessage;
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.addMessage(myAntMessage);
     }
@@ -667,6 +688,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       myAntMessage = antMessage;
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.addException(myAntMessage, isVerboseMode());
     }
@@ -682,6 +704,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
       myUrl = url;
     }
 
+    @Override
     void execute(AntOutputView outputView) {
       outputView.addJavacMessage(myAntMessage, myUrl);
     }
@@ -706,41 +729,34 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
     final boolean aborted = isProgressAborted || myIsAborted;
     final String message = getFinishStatusText(aborted, buildTimeInMilliseconds);
 
-    dispatcher.processOutput(new Printable() {
-      @Override
-      public void printOn(Printer printer) {
-        if (!myProject.isDisposed()) { // if not disposed
-          addCommand(new FinishBuildCommand(message));
-        }
+    dispatcher.processOutput(printer -> {
+      if (!myProject.isDisposed()) { // if not disposed
+        addCommand(new FinishBuildCommand(message));
       }
     });
     //noinspection SSBasedInspection
-    SwingUtilities.invokeLater(new Runnable() {
-      public void run() {
-        if (!myIsOutputPaused) {
-          new OutputFlusher().doFlush();
+    SwingUtilities.invokeLater(() -> {
+      if (!myIsOutputPaused) {
+        new OutputFlusher().doFlush();
+      }
+      final AntBuildFileBase buildFile = myBuildFile;
+      if (buildFile != null) {
+        if (getErrorCount() == 0 && buildFile.isViewClosedWhenNoErrors()) {
+          close();
         }
-        final AntBuildFileBase buildFile = myBuildFile;
-        if (buildFile != null) {
-          if (getErrorCount() == 0 && buildFile.isViewClosedWhenNoErrors()) {
-            close();
-          }
-          else if (getErrorCount() > 0) {
-            myTreeView.scrollToFirstError();
-          }
-          else {
-            myTreeView.scrollToStatus();
-          }
+        else if (getErrorCount() > 0) {
+          myTreeView.scrollToFirstError();
         }
         else {
-          myTreeView.scrollToLastMessage();
+          myTreeView.scrollToStatus();
         }
-        VirtualFileManager.getInstance().asyncRefresh(new Runnable() {
-          public void run() {
-            antBuildListener.buildFinished(aborted ? AntBuildListener.ABORTED : AntBuildListener.FINISHED_SUCCESSFULLY, getErrorCount());
-          }
-        });
       }
+      else {
+        myTreeView.scrollToLastMessage();
+      }
+      VirtualFileManager.getInstance().asyncRefresh(
+        () -> antBuildListener.buildFinished(aborted ? AntBuildListener.ABORTED : AntBuildListener.FINISHED_SUCCESSFULLY, getErrorCount())
+      );
     });
   }
 
@@ -752,17 +768,21 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
     String formattedBuildTime = formatBuildTime(buildTimeInMilliseconds / 1000);
 
     if (isAborted) {
-      return AntBundle.message("build.finished.status.ant.build.aborted", formattedBuildTime, theDateAsString);
+      return ApacheAntImplLocalize.buildFinishedStatusAntBuildAborted(formattedBuildTime, theDateAsString).get();
     }
     else if (errors == 0 && warnings == 0) {
-      return AntBundle.message("build.finished.status.ant.build.completed.successfully", formattedBuildTime, theDateAsString);
+      return ApacheAntImplLocalize.buildFinishedStatusAntBuildCompletedSuccessfully(formattedBuildTime, theDateAsString).get();
     }
     else if (errors == 0) {
-      return AntBundle.message("build.finished.status.ant.build.completed.with.warnings", warnings, formattedBuildTime, theDateAsString);
+      return ApacheAntImplLocalize.buildFinishedStatusAntBuildCompletedWithWarnings(warnings, formattedBuildTime, theDateAsString).get();
     }
     else {
-      return AntBundle
-        .message("build.finished.status.ant.build.completed.with.errors.warnings", errors, warnings, formattedBuildTime, theDateAsString);
+      return ApacheAntImplLocalize.buildFinishedStatusAntBuildCompletedWithErrorsWarnings(
+          errors,
+          warnings,
+          formattedBuildTime,
+          theDateAsString
+      ).get();
     }
   }
 
@@ -798,7 +818,7 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
   }
 
   private class OutputFlusher {
-    private final ArrayList<AntMessage> myDelayedMessages = new ArrayList<AntMessage>();
+    private final List<AntMessage> myDelayedMessages = new ArrayList<>();
 
     public void doFlush() {
       int currentProcessedCount = myCommandsProcessedCount;
@@ -834,26 +854,32 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
     }
   }
 
+  @Override
   public String getNextOccurenceActionName() {
     return myTreeView.getNextOccurenceActionName();
   }
 
+  @Override
   public String getPreviousOccurenceActionName() {
     return myTreeView.getPreviousOccurenceActionName();
   }
 
+  @Override
   public OccurenceInfo goNextOccurence() {
     return isTreeView() ? myTreeView.goNextOccurence() : null;
   }
 
+  @Override
   public OccurenceInfo goPreviousOccurence() {
     return isTreeView() ? myTreeView.goPreviousOccurence() : null;
   }
 
+  @Override
   public boolean hasNextOccurence() {
     return isTreeView() && myTreeView.hasNextOccurence();
   }
 
+  @Override
   public boolean hasPreviousOccurence() {
     return isTreeView() && myTreeView.hasPreviousOccurence();
   }
@@ -861,6 +887,5 @@ public final class OldAntBuildMessageView extends JPanel implements DataProvider
   @Deprecated
   public void setBuildCommandLine(String commandLine) {
     myPlainTextView.setBuildCommandLine(commandLine);
-
   }
 }
