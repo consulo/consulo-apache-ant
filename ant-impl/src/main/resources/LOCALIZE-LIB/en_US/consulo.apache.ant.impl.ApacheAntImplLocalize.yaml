@@ -169,7 +169,7 @@ build.finished.status.ant.build.aborted:
 build.finished.status.ant.build.completed.successfully:
     text: Ant build completed successfully in {0} at {1}
 build.finished.status.ant.build.completed.with.errors.warnings:
-    text: Ant build completed with {0, choice, 1#one error|2#{0} errors} {1, choice, 1#one warning|2#{0} warnings} in {2} at {3}
+    text: Ant build completed with {0, choice, 1#one error|2#{0} errors} {1, choice, 0#no warnings|1#one warning|2#{1} warnings} in {2} at {3}
 build.finished.status.ant.build.completed.with.warnings:
     text: Ant build completed with {0, choice, 1#one warning|2#{0} warnings} in {1} at {2}
 button.add:

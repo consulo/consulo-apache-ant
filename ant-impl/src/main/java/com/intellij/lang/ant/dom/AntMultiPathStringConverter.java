@@ -61,7 +61,7 @@ public class AntMultiPathStringConverter extends Converter<List<File>> implement
         if (baseDir == null) {
           continue;
         }
-        file = new File(baseDir, path);
+        file = new File(baseDir, file.getPath());
       }
       result.add(file);
     }
