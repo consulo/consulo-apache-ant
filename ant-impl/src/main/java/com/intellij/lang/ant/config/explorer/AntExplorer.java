@@ -45,6 +45,7 @@ import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.ex.TreeExpander;
 import consulo.ui.ex.action.*;
@@ -62,6 +63,7 @@ import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.ex.keymap.Keymap;
 import consulo.ui.ex.keymap.KeymapManager;
+import consulo.ui.ex.keymap.KeymapSettingService;
 import consulo.ui.ex.keymap.event.KeymapManagerListener;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
@@ -838,8 +840,10 @@ public class AntExplorer extends SimpleToolWindowPanel implements UiDataProvider
       myActionId = actionId;
     }
 
+    @Override
+    @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
-      new consulo.ide.impl.idea.openapi.keymap.impl.ui.EditKeymapsDialog(myProject, myActionId).show();
+      KeymapSettingService.getInstance().showAndSelect(myProject, myActionId);
     }
 
     public void update(AnActionEvent e) {
