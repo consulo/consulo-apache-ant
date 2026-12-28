@@ -22,10 +22,12 @@ import com.intellij.lang.ant.config.impl.GlobalAntConfiguration;
 import consulo.application.AllIcons;
 import consulo.content.bundle.Sdk;
 import consulo.content.bundle.SdkUtil;
-import consulo.ide.impl.idea.ide.macro.MacrosDialog;
+import consulo.dataContext.DataManager;
 import consulo.ide.ui.OrderEntryAppearanceService;
 import consulo.logging.Logger;
+import consulo.pathMacro.MacroSelector;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.project.Project;
 import consulo.ui.ex.JBColor;
 import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.ex.awt.*;
@@ -34,8 +36,6 @@ import consulo.ui.ex.awtUnsafe.TargetAWT;
 import javax.swing.*;
 import javax.swing.text.BadLocationException;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 
 public class AntUIUtil
 {
@@ -133,32 +133,27 @@ public class AntUIUtil
 			JButton button = myComponent.getComponentWithButton().getButton();
 			button.setIcon(TargetAWT.to(PlatformIconGroup.generalAdd()));
 			button.setToolTipText(AntBundle.message("ant.property.value.editor.insert.macro.tooltip.text"));
-			button.addActionListener(new ActionListener()
+			button.addActionListener(e ->
 			{
-				@Override
-				public void actionPerformed(ActionEvent e)
-				{
-					MacrosDialog dialog = new MacrosDialog(getChildComponent());
-					dialog.show();
-					if(dialog.isOK() && dialog.getSelectedMacro() != null)
-					{
-						JTextField textField = getChildComponent();
-
-						String macro = dialog.getSelectedMacro().getName();
-						int position = textField.getCaretPosition();
-						try
-						{
-							textField.getDocument().insertString(position, "$" + macro + "$", null);
-							textField.setCaretPosition(position + macro.length() + 2);
-						}
-						catch(BadLocationException ex)
-						{
-							LOG.error(ex);
-						}
-						textField.requestFocus();
-					}
-				}
+				Project project = DataManager.getInstance().getDataContext(getChildComponent()).getData(Project.KEY);
+				MacroSelector.getInstance().select(project, macro -> insertMacro(macro.getName()));
 			});
+		}
+
+		private void insertMacro(String macro)
+		{
+			JTextField textField = getChildComponent();
+			int position = textField.getCaretPosition();
+			try
+			{
+				textField.getDocument().insertString(position, "$" + macro + "$", null);
+				textField.setCaretPosition(position + macro.length() + 2);
+			}
+			catch(BadLocationException ex)
+			{
+				LOG.error(ex);
+			}
+			textField.requestFocus();
 		}
 
 		@Override
